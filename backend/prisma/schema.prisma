@@ -1,0 +1,101 @@
+// Prisma schema for the Limited Stock Product Drop System
+// This mirrors the raw SQL schema in scripts/001-create-schema.sql
+// and can be used with Prisma Client for type-safe DB access.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String        @db.VarChar(255)
+  email        String        @unique @db.VarChar(255)
+  created_at   DateTime      @default(now()) @db.Timestamptz()
+  reservations Reservation[]
+  orders       Order[]
+
+  @@map("users")
+}
+
+model Product {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String         @db.VarChar(255)
+  description   String         @default("")
+  image_url     String         @default("")
+  stock         Int            @default(0)
+  price         Decimal        @default(0) @db.Decimal(10, 2)
+  created_at    DateTime       @default(now()) @db.Timestamptz()
+  reservations  Reservation[]
+  inventoryLogs InventoryLog[]
+
+  @@index([created_at])
+  @@map("products")
+}
+
+enum ReservationStatus {
+  PENDING
+  COMPLETED
+  EXPIRED
+
+  @@map("reservation_status")
+}
+
+model Reservation {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String            @db.Uuid
+  product_id String            @db.Uuid
+  quantity   Int               @default(1)
+  status     ReservationStatus @default(PENDING)
+  expires_at DateTime          @db.Timestamptz()
+  created_at DateTime          @default(now()) @db.Timestamptz()
+
+  user    User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  order   Order?
+
+  @@index([user_id, product_id])
+  @@index([status, expires_at])
+  @@index([product_id])
+  @@map("reservations")
+}
+
+model Order {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String   @db.Uuid
+  reservation_id String   @unique @db.Uuid
+  total_price    Decimal  @db.Decimal(10, 2)
+  created_at     DateTime @default(now()) @db.Timestamptz()
+
+  user        User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  reservation Reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("orders")
+}
+
+enum InventoryChangeType {
+  RESERVED
+  RESTORED
+  SOLD
+
+  @@map("inventory_change_type")
+}
+
+model InventoryLog {
+  id          String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id  String              @db.Uuid
+  change_type InventoryChangeType
+  quantity    Int
+  reason      String              @default("")
+  created_at  DateTime            @default(now()) @db.Timestamptz()
+
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@index([product_id])
+  @@map("inventory_logs")
+}
